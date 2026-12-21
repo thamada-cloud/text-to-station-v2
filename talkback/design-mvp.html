@@ -1236,13 +1236,13 @@ class Component extends DCLogic {
   closeRecorder() {
     this._stopRecording();
     this.discardVoiceRec();
-    this.setState({ view: "intro" });
+    this.setState({ view: this.homeView() });
   }
 
-  // Back from a step goes to the intro. With a recording or typed text it asks first.
+  // Back from a step goes to the intro, or to History once something was sent. With a recording or typed text it asks first.
   backFromText() {
     if (this.state.textMsg.trim()) { this.setState({ confirmDiscard: "text" }); return; }
-    this.setState({ view: "intro" });
+    this.setState({ view: this.homeView() });
   }
 
   backFromRecorder() {
@@ -1296,8 +1296,11 @@ class Component extends DCLogic {
     setTimeout(() => this.setState({ ...this.resetFlow(), screen: "station", sheetClosing: false }), 340);
   }
 
+  // After the first send, the mic opens History. History lives in memory, so a browser refresh clears it.
+  homeView() { return this.state.history.length ? "history" : "intro"; }
+
   resetFlow() {
-    return { view: "intro", voiceRec: "idle", vSeconds: 0, vPlaying: false, textMsg: "", contact: { phone: "", first: "", last: "" } };
+    return { view: this.homeView(), voiceRec: "idle", vSeconds: 0, vPlaying: false, textMsg: "", contact: { phone: "", first: "", last: "" } };
   }
 
   renderVals() {
@@ -1375,7 +1378,7 @@ class Component extends DCLogic {
       showDiscard: !!s.confirmDiscard,
       discardBody: s.confirmDiscard === "text" ? "Your text message will be deleted." : "Your recording will be deleted.",
       keepMessage: () => this.setState({ confirmDiscard: null }),
-      discardMessage: () => { const k = s.confirmDiscard; this.setState({ confirmDiscard: null }); if (k === "voice") this.closeRecorder(); else this.setState({ textMsg: "", view: "intro" }); },
+      discardMessage: () => { const k = s.confirmDiscard; this.setState({ confirmDiscard: null }); if (k === "voice") this.closeRecorder(); else this.setState({ textMsg: "", view: this.homeView() }); },
       backFromText: () => this.backFromText(),
       backFromRecorder: (e) => { if (e && e.preventDefault) e.preventDefault(); this.backFromRecorder(); },
       scrimTap: () => { if (s.view === "intro") this.closeSheet(); },
