@@ -92,6 +92,9 @@
   /* Recording rings: same 1.6s scale up and down as design-c's tbpulse1/2, starting from the Figma ring color */
   @keyframes tbRingOuter { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.18); opacity: 0.45; } }
   @keyframes tbRingInner { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.12); opacity: 0.57; } }
+  /* The live iOS app's record pulse (pulse.json) */
+  @keyframes tbAppPulseOuter { 0%,100% { transform: scale(1.304); } 50% { transform: scale(1); } }
+  @keyframes tbAppPulseInner { 0%,30%,90%,100% { transform: scale(1); } 60% { transform: scale(1.333); } }
   @media (prefers-reduced-motion: reduce) { .tb-ring { animation: none !important; } }
   @keyframes tbSheetUp { from { transform: translateY(100%); } }
   @keyframes tbScrimIn { from { opacity: 0; } }
@@ -612,8 +615,14 @@
           </div>
           <div style="position:absolute; left:0; right:0; bottom:88px; display:flex; justify-content:center;">
             <div style="position:relative; width:64px; height:64px; display:flex; align-items:center; justify-content:center;">
+              <sc-if value="{{ isMvp }}" hint-placeholder-val="{{ true }}">
+              <div class="tb-ring" style="position:absolute; width:117px; height:117px; border-radius:999px; background:#27292d; animation:tbAppPulseOuter 1.335s linear infinite;"></div>
+              <div class="tb-ring" style="position:absolute; width:102px; height:102px; border-radius:999px; background:#3f4447; animation:tbAppPulseInner 1.335s linear infinite;"></div>
+              </sc-if>
+              <sc-if value="{{ isPostMvp }}" hint-placeholder-val="{{ false }}">
               <div class="tb-ring" style="position:absolute; width:128px; height:128px; border-radius:999px; background:rgba(113,114,119,0.2); animation:tbRingOuter 1.6s ease-in-out infinite;"></div>
               <div class="tb-ring" style="position:absolute; width:96px; height:96px; border-radius:999px; background:rgba(113,114,119,0.2); animation:tbRingInner 1.6s ease-in-out infinite;"></div>
+              </sc-if>
               <div onMouseDown="{{ stopVoiceRec }}" style="position:relative; padding:4px; border-radius:999px; background:#c6002b; box-shadow:0 1px 1.5px rgba(255,255,255,0.12); display:flex; cursor:pointer;"><svg width="56" height="56" viewBox="0 0 56 56" fill="none"><path d="M21 17.5H35C36.925 17.5 38.5 19.075 38.5 21V35C38.5 36.925 36.925 38.5 35 38.5H21C19.075 38.5 17.5 36.925 17.5 35V21C17.5 19.075 19.075 17.5 21 17.5Z" fill="white"></path></svg></div>
             </div>
           </div>
@@ -629,7 +638,8 @@
             <canvas ref="{{ vRecordedCanvasRef }}" width="528" height="84" style="width:264px; height:42px;"></canvas>
             <div onMouseDown="{{ playVoiceRec }}" style="padding:4px; border-radius:999px; background:#fff; box-shadow:0 1px 1.5px rgba(0,0,0,0.12); display:flex; cursor:pointer;">
               <sc-if value="{{ notVoicePlaying }}" hint-placeholder-val="{{ true }}"><svg width="64" height="64" viewBox="0 0 64 64" fill="none"><path d="M21.5202 18.592V45.408C21.5202 47.4528 23.7721 48.6952 25.5063 47.5822L46.576 34.1743C48.1808 33.1648 48.1808 30.8352 46.576 29.7999L25.5063 16.4178C23.7721 15.3048 21.5202 16.5472 21.5202 18.592Z" fill="#27292D"></path></svg></sc-if>
-              <sc-if value="{{ isVoicePlaying }}" hint-placeholder-val="{{ false }}"><svg width="64" height="64" viewBox="0 0 64 64" fill="none"><rect x="20" y="17" width="8.5" height="30" rx="3" fill="#27292D"></rect><rect x="35.5" y="17" width="8.5" height="30" rx="3" fill="#27292D"></rect></svg></sc-if>
+              <sc-if value="{{ isPausePlaying }}" hint-placeholder-val="{{ false }}"><svg width="64" height="64" viewBox="0 0 64 64" fill="none"><rect x="20" y="17" width="8.5" height="30" rx="3" fill="#27292D"></rect><rect x="35.5" y="17" width="8.5" height="30" rx="3" fill="#27292D"></rect></svg></sc-if>
+              <sc-if value="{{ isStopPlaying }}" hint-placeholder-val="{{ false }}"><svg width="64" height="64" viewBox="0 0 64 64" fill="none"><rect x="22.5" y="22.5" width="19" height="19" rx="3.5" fill="#27292D"></rect></svg></sc-if>
             </div>
           </div>
           <div style="position:absolute; left:0; right:0; bottom:0; padding:24px 16px; display:flex; flex-direction:column; gap:8px;">
@@ -985,7 +995,7 @@ class Component extends DCLogic {
     document.documentElement.classList.toggle("tb-dark", !!this.state.themeDark);
     this.applyAccent();
     this.hydrateImgs();
-    if (this.state.voiceRec === "idle" && this.vIdleCanvasRef.current) { this._vDrawStatic(this.vIdleCanvasRef.current, -1, false, false, this._ensureLevels()); }
+    if (this.state.voiceRec === "idle" && this.vIdleCanvasRef.current) { this._vDrawApp(this.vIdleCanvasRef.current, 0); }
     if (this.state.voiceRec === "countdown" && this.vCountdownCanvasRef.current) { this._vDrawStatic(this.vCountdownCanvasRef.current, 1, true); }
     const el = this.chatRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -1050,6 +1060,19 @@ class Component extends DCLogic {
     return this._staticLevels;
   }
 
+  // The live iOS app's wave (waveform.json and playback-waveform.json). A fixed set of gray bars
+  // that turns white from left to right. It does not react to the voice. Each bar is [x, top, height].
+  _vDrawApp(canvas, progress) {
+    if (!canvas) return;
+    const bars = [[4,18,8],[13.07,15.5,13.0],[22.14,12,20],[31.21,18,8],[40.29,15,14],[49.36,8,28],[58.43,15,14],[67.5,18,8],[76.57,12,20],[85.64,18,8],[94.71,8,28],[103.79,3,38],[112.86,14,16],[121.93,18,8],[131,15.5,13.0],[140.07,12,20],[149.14,18,8],[158.21,15,14],[167.29,8,28],[176.36,15,14],[185.43,18,8],[194.5,12,20],[203.57,18,8],[212.64,8,28],[221.71,16.5,12.0],[230.79,14,16],[239.86,18,8],[248.93,16.5,11.0],[258,19.5,6.0]];
+    const ctx = canvas.getContext("2d"); const kx = canvas.width / 266, ky = canvas.height / 44;
+    const p = Math.max(0, Math.min(1, progress || 0)); const edge = p * 265.7 * kx;
+    const draw = (color) => { ctx.fillStyle = color; bars.forEach(([x, y, h]) => { ctx.beginPath(); ctx.roundRect(x * kx, y * ky, 4 * kx, h * ky, 2 * kx); ctx.fill(); }); };
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    draw("#717277");
+    if (p > 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, edge, canvas.height); ctx.clip(); draw("#fff"); ctx.restore(); }
+  }
+
   _vDrawStatic(canvas, progress, opaque, onDark, bars, dimBelow) {
     if (!canvas) return;
     const ctx = canvas.getContext("2d"); const W = canvas.width, H = canvas.height;
@@ -1099,11 +1122,18 @@ class Component extends DCLogic {
     return out;
   }
 
+  // Review before and after playback. The live app's wave goes back to gray.
+  _vDrawReview() {
+    if (this.postMvp) this._vDrawStatic(this.vRecordedCanvasRef.current, 1, true);
+    else this._vDrawApp(this.vRecordedCanvasRef.current, 0);
+  }
+
   _vDrawLoop() {
     const tick = () => {
       if (this.state.voiceRec !== "recording") return;
       this._vSample();
-      this._vDrawLive(this.vCanvasRef.current);
+      if (this.postMvp) this._vDrawLive(this.vCanvasRef.current);
+      else this._vDrawApp(this.vCanvasRef.current, (Date.now() - this._vStart) / 30000);
       this._vRaf = requestAnimationFrame(tick);
     };
     this._vRaf = requestAnimationFrame(tick);
@@ -1127,7 +1157,7 @@ class Component extends DCLogic {
     try { if (this._vCtx) this._vCtx.close(); } catch (e) {}
     this._vCtx = null; this._vAnalyser = null;
     this._vDur = Math.max(1, this.state.vSeconds);
-    this.setState({ voiceRec: "recorded" }, () => { this._vDrawStatic(this.vRecordedCanvasRef.current, 1, true); });
+    this.setState({ voiceRec: "recorded" }, () => { this._vDrawReview(); });
   }
 
   // Play streams Z100 live. It plays Z100's HLS stream through hls.js, because
@@ -1213,12 +1243,12 @@ class Component extends DCLogic {
         if (this._vPlayer) this._vPlayer.pause();
         if (this._vPlayRaf) cancelAnimationFrame(this._vPlayRaf);
         this.setState({ vPlaying: false });
-        this._vDrawStatic(this.vRecordedCanvasRef.current, 1, true);
+        this._vDrawReview();
         return;
       }
       if (this._vPlayer) this._vPlayer.pause();
       this._vPlayer = new Audio(this._vURL);
-      const finish = () => { this.setState({ vPlaying: false }); if (this._vPlayRaf) cancelAnimationFrame(this._vPlayRaf); this._vDrawStatic(this.vRecordedCanvasRef.current, 1, true); };
+      const finish = () => { this.setState({ vPlaying: false }); if (this._vPlayRaf) cancelAnimationFrame(this._vPlayRaf); this._vDrawReview(); };
       this._vPlayer.onended = finish;
       this._vPlayer.play().catch(function () {});
       this.setState({ vPlaying: true });
@@ -1226,7 +1256,7 @@ class Component extends DCLogic {
         if (this.state.vPlaying !== true) return;
         const d = this._vPlayer.duration; const dur = (d && isFinite(d) && d > 0) ? d : (this._vDur || 1);
         let prog = this._vPlayer.currentTime / dur; if (prog > 1) prog = 1;
-        this._vDrawStatic(this.vRecordedCanvasRef.current, prog, false);
+        if (this.postMvp) this._vDrawStatic(this.vRecordedCanvasRef.current, prog, false); else this._vDrawApp(this.vRecordedCanvasRef.current, prog);
         if (this._vPlayer.currentTime >= dur - 0.05) { finish(); return; }
         this._vPlayRaf = requestAnimationFrame(draw);
       };
@@ -1498,6 +1528,8 @@ class Component extends DCLogic {
       vTime: this.fmtVTime(s.vSeconds),
       vRemaining: this.fmtVTime(Math.max(0, 30 - s.vSeconds)),
       isVoicePlaying: s.vPlaying === true,
+      isPausePlaying: s.vPlaying === true && this.postMvp,
+      isStopPlaying: s.vPlaying === true && !this.postMvp,
       notVoicePlaying: s.vPlaying !== true,
       vCanvasRef: this.vCanvasRef,
       vRecordedCanvasRef: this.vRecordedCanvasRef,
